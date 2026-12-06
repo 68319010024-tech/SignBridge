@@ -13,7 +13,8 @@ export const BoxHeader: React.FC<{
       <span style={{ width: `${box}px`, height: `${box}px`, borderRadius: size === 'sm' ? '6px' : '8px', background: BLUE_GRADIENT, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxShadow: '0 4px 10px -4px rgba(22,98,196,0.6)' }}>
         <Icon style={{ width: `${box - 11}px`, height: `${box - 11}px`, color: '#ffffff' }} />
       </span>
-      <span style={{ fontSize: size === 'sm' ? '11.5px' : '13px', fontWeight: 800, color: '#1e293b', letterSpacing: '0.2px' }}>{title}</span>
+      {/* Pi: หัวกล่องสีเทาเดียวกับ "ผลการตรวจจับคำเดี่ยว" (#64748b ซึ่ง build ของ Pi แทนเป็น #5b6b80 ให้ผ่าน 4.5:1 บนพื้นอ่อน) */}
+      <span style={{ fontSize: size === 'sm' ? '11.5px' : '13px', fontWeight: 800, color: __SB_OFFLINE__ ? '#5b6b80' : '#1e293b', letterSpacing: '0.2px' }}>{title}</span>
     </div>
   );
 };

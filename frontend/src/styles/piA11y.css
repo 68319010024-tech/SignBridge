@@ -1,0 +1,15 @@
+/* WCAG 2.2 AA สำหรับ build ของ Raspberry Pi เท่านั้น (โหลดใน main.tsx เมื่อ __SB_OFFLINE__)
+   2.4.7 Focus Visible / 2.4.11 Focus Not Obscured: ใช้คีย์บอร์ดกด Tab แล้วต้องเห็นชัดว่าอยู่ที่ปุ่มไหน
+   เดิมบางปุ่มปิด outline ไว้ (.sb-nav-item) และวงแสงสีอ่อนเห็นไม่ชัดบนพื้นสี จึงใช้กรอบดำ + ขอบขาวด้านใน
+   ให้เห็นได้ทั้งบนพื้นขาวและบนปุ่มสีเข้ม — :focus-visible ไม่ขึ้นตอนแตะจอหรือคลิกเมาส์ หน้าตาปกติจึงไม่เปลี่ยน */
+:focus-visible {
+  outline: 3px solid #0f172a !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 2px #ffffff !important;
+}
+
+/* แถบเลื่อนของปุ่มขนาดตัวอักษร (FontSizeControl): โหมดเบา (.sb-lite) ปิด transition ทั้งเว็บ แต่ตัวนี้เลื่อนแค่ชิ้นเล็กชิ้นเดียว
+   (transform ไม่ทำให้หน้าวาดใหม่ทั้งหน้า) จึงเปิดไว้ให้เห็นว่าเลื่อนไปซ้าย/ขวา */
+.sb-lite .sb-fs-thumb {
+  transition: transform 0.2s ease !important;
+}

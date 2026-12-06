@@ -20,7 +20,10 @@ export const HERO_CARD_STYLES = `
 
 // สีทองของเว็บ /ai2/ (ธีมแดง-ทอง) ใช้คู่กับ __SB_RED_THEME__ สำหรับจุดที่ต้องการเน้นเป็นสีทอง
 export const GOLD = '#bc9945';
-export const GOLD_GRADIENT = 'linear-gradient(135deg, #9c7c32 0%, #bc9945 55%, #d2b673 100%)';
+// build ของ Pi (WCAG 2.2 AA): ตัวอักษรขาวบนทองเดิมได้ contrast แค่ 2.0-3.9 → ใช้ทองเข้มที่ได้ ≥ 5.0 ตลอดแถบ
+export const GOLD_GRADIENT = __SB_OFFLINE__
+  ? 'linear-gradient(135deg, #6b5218 0%, #7a5f1f 50%, #8a6a22 100%)'
+  : 'linear-gradient(135deg, #9c7c32 0%, #bc9945 55%, #d2b673 100%)';
 export const GOLD_GLOW = 'rgba(188, 153, 69, 0.55)';
 // แถบหัวเว็บ /ai2/: ไล่เฉดแดง #C3002F แบบเดียวกับแถบน้ำเงินของ /ai/ (เข้ม → เข้มกว่า → กลาง → อ่อน → อ่อนสุด)
 export const RED_TOPBAR_GRADIENT = 'linear-gradient(120deg, #c3002f 0%, #8f0022 28%, #b0002a 55%, #e2486a 82%, #ef7f97 100%)';
@@ -29,4 +32,17 @@ export const GOLD_TINT = '#fbf6ea';
 export const GOLD_TINT_HOVER = '#f6edd6';
 export const GOLD_TINT_BORDER = '#efe2c2';
 export const GOLD_SOFT = '#f4ecd6';
-export const GOLD_TEXT = '#9c7c32';
+// Pi: #9c7c32 บนพื้นทองอ่อนได้ 3.33 → #6b531a ได้ 6.19
+export const GOLD_TEXT = __SB_OFFLINE__ ? '#6b531a' : '#9c7c32';
+
+// ---------------------------------------------------------------------------
+// เฉพาะ build ของ Raspberry Pi (__SB_OFFLINE__) — คำแนะนำกรรมการก่อนแข่งระดับภาค + WCAG 2.2 AA
+// build อื่นได้ค่าเดิมทุกตัว (ค่าคงที่ตอน build ฝั่งที่ไม่ใช้ถูกตัดทิ้ง)
+// ---------------------------------------------------------------------------
+// คำที่ตรวจจับได้ / คำล่าสุด: ดำ (17.9:1) ขนาดเท่ากัน ใหญ่กว่าเดิม (เดิม 30px / 22px) แต่ยังพอดีกล่องสูง 116px
+// คำที่กว้างเกินกล่อง (เช่น "โรงพยาบาล" ที่ขนาดใหญ่ในกล่องคำล่าสุดกว้าง 220px) ถูกย่อให้พอดีเฉพาะคำนั้น (FitWord.tsx)
+export const PI_RESULT_WORD_COLOR = '#0f172a';
+// ขนาดจริงมาจากปุ่มปรับขนาดตัวอักษร (FontSizeControl: 30 / 36 / 46px) — ค่าเริ่มต้นขนาดกลาง 36px
+export const PI_RESULT_WORD_SIZE = 'var(--sb-word-fs, 36px)';
+// หมายเหตุ: จุดที่ build อื่นต้องได้ไฟล์เหมือนเดิมทุกไบต์ ให้เขียน __SB_OFFLINE__ ? ... : ... ตรงจุดที่ใช้
+// (ถ้าเป็นค่าคงที่แยกไว้ที่นี่ build อื่นจะมีตัวแปรเพิ่มขึ้นมา แม้ค่าจะเหมือนเดิม)

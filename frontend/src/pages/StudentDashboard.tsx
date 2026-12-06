@@ -43,9 +43,11 @@ import { IS_LITE_UI, IS_LOW_POWER_DEVICE } from '../utils/lowPowerDevice';
 import { LiteFrameSender } from '../components/webcam/liteFrameSender';
 import { BoxHeader, homeCardStyle, homeWatermarkStyle, homeButtonStyle, homeButtonIconStyle, homeGhostStyle, homeGhostIconStyle, GHOST_ICON_COLOR, GHOST_HOVER_BG } from '../components/common/BoxHeader';
 import CameraControlBox from '../components/webcam/CameraControlBox';
-import { BLUE_GRADIENT, GOLD, GOLD_GRADIENT, GOLD_GLOW, RED_TOPBAR_GRADIENT } from '../components/common/theme';
+import { BLUE_GRADIENT, GOLD, GOLD_GRADIENT, GOLD_GLOW, RED_TOPBAR_GRADIENT, PI_RESULT_WORD_COLOR, PI_RESULT_WORD_SIZE } from '../components/common/theme';
 import headerLogos from 'virtual:sb-header-logos';
 import DetectionStatusBox, { resolveDetectionStatus } from '../components/webcam/DetectionStatusBox';
+import PiHeaderStatus from '../components/common/PiHeaderStatus';
+import FitWord from '../components/common/FitWord';
 
 const WS_URL = resolveWsUrl();
 const FRAME_SEND_INTERVAL_MS = 100; // ~10 FPS
@@ -703,7 +705,29 @@ export const StudentDashboard: React.FC = () => {
     <div style={{ ...homeCardStyle, height: '116px', display: 'flex', alignItems: 'stretch', flexShrink: 0 }}>
       <Hand style={{ ...homeWatermarkStyle, width: '130px', height: '130px', right: '-20px', top: '-18px' }} />
 
-      {!isRecordingSentence ? (
+      {!isRecordingSentence && __SB_OFFLINE__ ? (
+        // Pi: หัวกล่อง (ไอคอนเล็ก + หัวข้อ) แบบเดียวกับกล่อง "คำล่าสุด" padding/gap เท่ากัน หัวข้อและคำของสองกล่องจึงอยู่ระดับเดียวกัน
+        // หัวข้อ และคำที่ตรวจจับได้ + แถบความมั่นใจ (ทั้งชุด) อยู่กึ่งกลางกล่องตามแนวนอน แบบเดียวกับหัวคอลัมน์ตอนอัดประโยค
+        <div role="status" aria-live="polite" style={{ position: 'relative', flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '14px', gap: '6px', minWidth: 0 }}>
+          <BoxHeader icon={Aperture} title="ผลการตรวจจับคำเดี่ยว (Single Word)" />
+          {isCameraOn && singleWordResult ? (
+            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px' }}>
+              <span key={singleWordResult.id} className="sb-word-pop" style={{ fontSize: PI_RESULT_WORD_SIZE, fontWeight: 800, color: PI_RESULT_WORD_COLOR, lineHeight: 1.2 }}>
+                {singleWordResult.word}
+              </span>
+              {/* แถบความมั่นใจ */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', width: '120px' }}>
+                <span style={{ fontSize: '12px', fontWeight: 800, color: '#16a34a' }}>ความมั่นใจ {singleWordResult.confidence}%</span>
+                <div style={{ height: '6px', borderRadius: '9999px', backgroundColor: '#e2e8f0', overflow: 'hidden' }}>
+                  <div style={{ width: `${singleWordResult.confidence}%`, height: '100%', borderRadius: '9999px', background: 'linear-gradient(90deg, #22c55e, #16a34a)' }} />
+                </div>
+              </div>
+            </div>
+          ) : (
+            <span style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '15px', fontWeight: 700, color: '#94a3b8' }}>ทำท่าภาษามือหน้ากล้องเพื่อเริ่มตรวจจับ</span>
+          )}
+        </div>
+      ) : !isRecordingSentence ? (
         <div style={{ position: 'relative', flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', gap: '18px' }}>
           <div style={{ width: '56px', height: '56px', borderRadius: '18px', background: BLUE_GRADIENT, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 20px -10px rgba(22,98,196,0.7)', flexShrink: 0 }}>
             <Aperture style={{ width: '28px', height: '28px', color: '#ffffff' }} />
@@ -765,8 +789,9 @@ export const StudentDashboard: React.FC = () => {
         <>
           <History style={{ ...homeWatermarkStyle, width: '84px', height: '84px', right: '-14px', top: '-14px' }} />
           <BoxHeader icon={History} title="คำล่าสุด" />
-          <span style={{ position: 'relative', flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '22px', fontWeight: 800, color: isCameraOn && previousWord ? '#0d47a1' : '#cbd5e1', lineHeight: 1.2 }}>
-            {isCameraOn && previousWord ? previousWord : '-'}
+          <span style={{ position: 'relative', flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: __SB_OFFLINE__ ? PI_RESULT_WORD_SIZE : '22px', fontWeight: 800, color: isCameraOn && previousWord ? (__SB_OFFLINE__ ? PI_RESULT_WORD_COLOR : '#0d47a1') : (__SB_OFFLINE__ ? '#5b6b80' : '#cbd5e1'), lineHeight: 1.2 }}>
+            {/* Pi: คำยาวที่กว้างเกินกล่องย่อให้พอดีเฉพาะคำนั้น (FitWord) — ขนาดตัวอักษร "ใหญ่" คำอย่าง "โรงพยาบาล" จะล้นกล่องกว้าง 220px */}
+            {isCameraOn && previousWord ? (__SB_OFFLINE__ ? <FitWord text={previousWord} /> : previousWord) : '-'}
           </span>
         </>
       ) : (
@@ -1077,7 +1102,9 @@ export const StudentDashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* บนจอมือถือ/แท็บเล็ตย่อเหลือแค่จุดสี ไม่ใส่ข้อความ เพราะพื้นที่แคบจนไปทับชื่อแอพ */}
+        {/* Pi: ปุ่มปรับขนาดตัวอักษร + ป้ายสถานะระบบ (PiHeaderStatus) — สลับทั้งก้อน build อื่นจึงได้ป้ายเดิมทุกอย่าง */}
+        {__SB_OFFLINE__ ? <PiHeaderStatus isCameraOn={isCameraOn} wsStatus={wsStatus} isMobileView={isMobileView} /> : (
+        /* บนจอมือถือ/แท็บเล็ตย่อเหลือแค่จุดสี ไม่ใส่ข้อความ เพราะพื้นที่แคบจนไปทับชื่อแอพ */
         <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '8px', backgroundColor: 'rgba(255,255,255,0.14)', border: '1px solid rgba(255,255,255,0.28)', borderRadius: '9999px', padding: isMobileView ? '8px' : '6px 14px', backdropFilter: 'blur(6px)', flexShrink: 0 }}>
           <span
             style={{
@@ -1101,6 +1128,7 @@ export const StudentDashboard: React.FC = () => {
             </span>
           )}
         </div>
+        )}
       </header>
 
       {/* MAIN BODY */}
@@ -1196,7 +1224,7 @@ export const StudentDashboard: React.FC = () => {
                   </span>
                   <span style={{ position: 'relative', flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.25 }}>
                     <span style={{ fontSize: '14px', fontWeight: 800, color: isActive ? '#ffffff' : '#334155', whiteSpace: 'nowrap' }}>{label}</span>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: isActive ? 'rgba(255,255,255,0.8)' : '#94a3b8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sub}</span>
+                    <span style={{ fontSize: '11px', fontWeight: 600, color: isActive ? (__SB_OFFLINE__ ? '#ffffff' : 'rgba(255,255,255,0.8)') : '#94a3b8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sub}</span>
                   </span>
                   {isActive && <ChevronRight style={{ position: 'relative', width: '16px', height: '16px', color: '#ffffff', flexShrink: 0 }} />}
                 </button>
@@ -1284,7 +1312,7 @@ export const StudentDashboard: React.FC = () => {
 
                 {/* กล่องสถานะการตรวจจับ — ความสูงคงที่ กล่องด้านล่างเป็น flex:1 จึงหดให้เอง
                     ขอบล่างของคอลัมน์ขวายังตรงกับขอบล่างกล้องพอดี */}
-                <DetectionStatusBox status={detectionStatus} height={isTabletLandscape ? 48 : isShortView ? 60 : 84} hideHeader={isTabletLandscape} />
+                <DetectionStatusBox status={detectionStatus} height={isTabletLandscape ? 48 : isShortView ? 60 : 84} hideHeader={__SB_OFFLINE__ ? true : isTabletLandscape} />
                 {sentenceBox}
                 {cameraControlBox}
               </div>

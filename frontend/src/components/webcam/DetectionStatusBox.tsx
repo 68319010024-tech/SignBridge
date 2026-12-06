@@ -70,6 +70,8 @@ export const DetectionStatusBox: React.FC<{ status: DetectionStatus; height?: nu
 
   return (
     <div
+      // Pi (WCAG 4.1.3): สถานะที่เปลี่ยนเองให้โปรแกรมอ่านหน้าจออ่านออกเสียง
+      {...(__SB_OFFLINE__ ? { role: 'status', 'aria-live': 'polite' as const } : {})}
       style={{
         ...homeCardStyle,
         height: height !== undefined ? `${height}px` : undefined,

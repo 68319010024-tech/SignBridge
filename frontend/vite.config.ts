@@ -60,6 +60,51 @@ function themePlugin(theme: string | undefined): Plugin {
   };
 }
 
+// WCAG 2.2 AA (contrast ตัวอักษร ≥ 4.5:1) เฉพาะ build ของ Raspberry Pi (SB_OFFLINE=1) — แข่งต่อระดับภาค
+// แทนสีที่ contrast ไม่ผ่านด้วยเฉดเข้มขึ้นของสีเดิมตอน build (ทำงานหลัง themePlugin) build อื่น (/ai/, /ai2/ บนเซิร์ฟเวอร์) ไม่เปลี่ยน
+// ค่าที่วัดได้: เทาเดิม #94a3b8 บนขาว 2.56, #64748b บนพื้นอ่อน 4.1-4.3 → #5b6b80 ≥ 4.69 ทุกพื้นในเว็บ
+// เขียว #16a34a บนขาว 3.30 → #15803d 5.02 / แดง #dc2626 บนชมพูอ่อน 3.95 → #b91c1c 5.30 / ขาวบน #ef4444 3.76 → #dc2626 4.83
+const PI_A11Y_HEX: Record<string, string> = {
+  '#94a3b8': '#5b6b80',
+  '#64748b': '#5b6b80',
+  '#16a34a': '#15803d',
+  '#22c55e': '#16a34a',
+  '#dc2626': '#b91c1c',
+  '#ef4444': '#dc2626',
+};
+
+function piA11yPlugin(offline: boolean): Plugin {
+  const hexPattern = new RegExp(`(${Object.keys(PI_A11Y_HEX).join('|')})(?![0-9a-f])`, 'gi');
+  return {
+    name: 'signbridge-pi-a11y',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!offline || !/\/src\/.*\.(tsx?|css)$/.test(id.split('?')[0].replace(/\\/g, '/'))) return null;
+      const out = code.replace(hexPattern, (m) => PI_A11Y_HEX[m.toLowerCase()]);
+      return out === code ? null : { code: out, map: null };
+    },
+  };
+}
+
+// ปุ่มปรับขนาดตัวอักษร (เล็ก/กลาง/ใหญ่) บนแถบหัวเว็บ เฉพาะ build ของ Pi (SB_OFFLINE=1, ดู FontSizeControl.tsx)
+// ขนาดตัวอักษรในโปรเจกต์นี้เขียนเป็น fontSize: '13px' (inline style) ทั้งหมด จึงแปลงตอน build เป็น
+// fontSize: 'calc(13px * var(--sb-fs, 1))' — ตัวอักษรทั้งเว็บขยาย/ย่อตามตัวแปรตัวเดียว ส่วน width/height/padding
+// ของกล่องเป็น px ตายตัว ไม่ถูกแตะ กล่องจึงขนาดเท่าเดิม ค่าที่ไม่ใช่ตัวเลขตรง ๆ (เช่น PI_RESULT_WORD_SIZE ของคำที่
+// ตรวจจับได้ ซึ่งใหญ่เต็มกล่องอยู่แล้ว) ไม่ถูกแปลง
+function piFontScalePlugin(offline: boolean): Plugin {
+  return {
+    name: 'signbridge-pi-font-scale',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!offline || !/\/src\/.*\.tsx$/.test(id.split('?')[0].replace(/\\/g, '/'))) return null;
+      const out = code.replace(/fontSize:\s*[^,}\n]*/g, (expr) =>
+        expr.replace(/'(\d+(?:\.\d+)?)px'/g, "'calc($1px * var(--sb-fs, 1))'")
+      );
+      return out === code ? null : { code: out, map: null };
+    },
+  };
+}
+
 // โลโก้บน header ของ /ai2/: วางไฟล์รูปไว้ใน src/assets/header-logos/ แล้วจะขึ้นเรียงตามชื่อไฟล์
 // (เช่น 1-xxx.png, 2-xxx.png, 3-xxx.png) แทนไอคอนรูปมือ — ถ้าโฟลเดอร์ว่าง หรือเป็นธีมเดิม
 // จะได้รายการว่าง แล้วหน้าเว็บกลับไปใช้ไอคอนรูปมือตามเดิม
@@ -119,5 +164,5 @@ export default defineConfig({
     __SB_RED_THEME__: JSON.stringify(process.env.SB_THEME === 'red'),
     __SB_OFFLINE__: JSON.stringify(SB_OFFLINE),
   },
-  plugins: [themePlugin(process.env.SB_THEME), headerLogosPlugin(process.env.SB_THEME), offlineMediapipePlugin(SB_OFFLINE), react()],
+  plugins: [themePlugin(process.env.SB_THEME), piA11yPlugin(SB_OFFLINE), piFontScalePlugin(SB_OFFLINE),headerLogosPlugin(process.env.SB_THEME), offlineMediapipePlugin(SB_OFFLINE), react()],
 });

@@ -79,6 +79,8 @@ export const CameraControlBox: React.FC<CameraControlBoxProps> = ({
       <button
         key={t.label}
         onClick={t.toggle}
+        // Pi (WCAG 4.1.2): บอกโปรแกรมอ่านหน้าจอว่าเป็นสวิตช์ และตอนนี้เปิดหรือปิด
+        {...(__SB_OFFLINE__ ? { role: 'switch', 'aria-checked': t.on } : {})}
         disabled={!isCameraOn}
         className="sb-ghost-btn"
         style={{
@@ -86,6 +88,8 @@ export const CameraControlBox: React.FC<CameraControlBoxProps> = ({
           ...homeGhostStyle,
           padding: '6px 10px',
           fontSize: '11.5px',
+          // Pi: ความสูงบรรทัดตายตัว ปุ่มปรับขนาดตัวอักษร (FontSizeControl) จึงไม่ทำให้ปุ่ม/กล่องสูงขึ้น
+          ...(__SB_OFFLINE__ ? { lineHeight: '18px' } : {}),
           justifyContent: 'space-between',
           cursor: isCameraOn ? 'pointer' : 'not-allowed',
           opacity: isCameraOn ? 1 : 0.4
@@ -96,7 +100,7 @@ export const CameraControlBox: React.FC<CameraControlBoxProps> = ({
           {t.label}
         </span>
         {/* สวิตช์เปิด/ปิด */}
-        <span style={{ width: '32px', height: '18px', borderRadius: '9999px', padding: '2px', background: t.on ? (__SB_RED_THEME__ ? GOLD_GRADIENT : BLUE_GRADIENT) : '#cbd5e1', display: 'flex', alignItems: 'center', boxSizing: 'border-box', transition: 'background 0.3s', flexShrink: 0 }}>
+        <span style={{ width: '32px', height: '18px', borderRadius: '9999px', padding: '2px', background: t.on ? (__SB_RED_THEME__ ? GOLD_GRADIENT : BLUE_GRADIENT) : (__SB_OFFLINE__ ? '#5b6b80' : '#cbd5e1'), display: 'flex', alignItems: 'center', boxSizing: 'border-box', transition: 'background 0.3s', flexShrink: 0 }}>
           <span style={{ width: '14px', height: '14px', borderRadius: '50%', backgroundColor: '#ffffff', boxShadow: '0 1px 3px rgba(0,0,0,0.25)', transform: t.on ? 'translateX(14px)' : 'translateX(0)', transition: 'transform 0.3s' }} />
         </span>
       </button>
