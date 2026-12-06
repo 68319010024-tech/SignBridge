@@ -31,9 +31,15 @@ services:
       - "8080:80"
 
   ai-engine:
-    build:
-      context: ../ai-engine
-      dockerfile: Dockerfile
+    # ไม่ build ใหม่บน Pi — ใช้ image ที่ build ไว้แล้วในเครื่อง (ตั้งชื่อสำรองด้วย
+    #   docker tag signbridge-pi-ai-engine:latest signbridge-ai-engine:pi-v4 )
+    # เหตุผล (2026-12-06): PyPI ไม่มี mediapipe==0.10.9 สำหรับ ARM ให้ดาวน์โหลดแล้ว (เหลือ 0.10.15 ขึ้นไป)
+    # build ใหม่จึงล้มที่ pip install และการเปลี่ยนรุ่น mediapipe อาจทำให้พิกัด landmark ต่างจากตอนเทรนโมเดล
+    # ห้ามลบ image นี้ (docker image prune / system prune / Remove ใน Portainer) — สร้างใหม่ไม่ได้แล้ว
+    # สำรองเป็นไฟล์ได้ด้วย: docker save signbridge-ai-engine:pi-v4 | gzip > ~/signbridge-ai-engine-pi-v4.tar.gz
+    # (กู้คืน: gunzip -c ~/signbridge-ai-engine-pi-v4.tar.gz | docker load)
+    image: signbridge-ai-engine:pi-v4
+    pull_policy: never
     container_name: signbridge-pi-ai-engine
     restart: unless-stopped
     ports:
