@@ -20,7 +20,8 @@ import {
   Bone,
   MessageSquareText,
   ChevronRight,
-  Lightbulb
+  Lightbulb,
+  Gamepad2
 } from 'lucide-react';
 
 import DictionaryPage from './DictionaryPage';
@@ -41,6 +42,9 @@ import { drawSkeletonFrame } from '../components/webcam/drawSkeletonFrame';
 import { createSelfieSegmentation } from '../components/webcam/selfieSegmentation';
 import { IS_LITE_UI, IS_LOW_POWER_DEVICE } from '../utils/lowPowerDevice';
 import { LiteFrameSender } from '../components/webcam/liteFrameSender';
+
+// มินิเกมเรียงประโยค 8bit: เฉพาะ build ของ Pi และโหลดแยกไฟล์ตอนเปิดเมนูครั้งแรก — build อื่นได้ค่า null แล้วถูกตัดทิ้งทั้งก้อน
+const MiniGamePage = __SB_OFFLINE__ ? React.lazy(() => import('./MiniGamePage')) : null;
 import { BoxHeader, homeCardStyle, homeWatermarkStyle, homeButtonStyle, homeButtonIconStyle, homeGhostStyle, homeGhostIconStyle, GHOST_ICON_COLOR, GHOST_HOVER_BG } from '../components/common/BoxHeader';
 import CameraControlBox from '../components/webcam/CameraControlBox';
 import { BLUE_GRADIENT, GOLD, GOLD_GRADIENT, GOLD_GLOW, RED_TOPBAR_GRADIENT, PI_RESULT_WORD_COLOR, PI_RESULT_WORD_SIZE } from '../components/common/theme';
@@ -77,7 +81,7 @@ const TOTAL_WORDS = Object.values(wordsData).reduce((n, words) => n + words.leng
 const TOTAL_SENTENCES = SENTENCES[3].length + SENTENCES[4].length;
 
 export const StudentDashboard: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'home' | 'dict' | 'sentence' | 'game'>('home');
+  const [activeTab, setActiveTab] = useState<'home' | 'dict' | 'sentence' | 'game' | 'minigame'>('home');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
   const [selectedSentenceLength, setSelectedSentenceLength] = useState<SentenceLength | null>(null);
@@ -767,7 +771,7 @@ export const StudentDashboard: React.FC = () => {
                     col.words.map((word, idx) => (
                       <React.Fragment key={idx}>
                         {idx > 0 && <ChevronRight style={{ width: '14px', height: '14px', color: '#94a3b8' }} />}
-                        <span style={{ fontSize: '16px', fontWeight: 800, color: '#0d47a1', backgroundColor: '#eef4fc', padding: '3px 12px', borderRadius: '10px' }}>{word}</span>
+                        <span style={{ fontSize: '16px', fontWeight: 800, color: __SB_OFFLINE__ ? PI_RESULT_WORD_COLOR : '#0d47a1', backgroundColor: '#eef4fc', padding: '3px 12px', borderRadius: '10px' }}>{word}</span>
                       </React.Fragment>
                     ))
                   ) : (
@@ -798,7 +802,7 @@ export const StudentDashboard: React.FC = () => {
         <>
           <Sparkles style={{ ...homeWatermarkStyle, width: '84px', height: '84px', right: '-14px', top: '-14px' }} />
           <BoxHeader icon={Sparkles} title="คำที่ตรวจจับได้" />
-          <span style={{ position: 'relative', flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px', fontWeight: 800, color: recordedWords.length > 0 ? '#0d47a1' : '#94a3b8' }}>
+          <span style={{ position: 'relative', flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px', fontWeight: 800, color: recordedWords.length > 0 ? (__SB_OFFLINE__ ? PI_RESULT_WORD_COLOR : '#0d47a1') : '#94a3b8' }}>
             {recordedWords.length > 0 ? recordedWords.join(' › ') : 'ยังไม่มีคำสะสม'}
           </span>
         </>
@@ -808,15 +812,16 @@ export const StudentDashboard: React.FC = () => {
 
   // กล่องประโยคล่าสุด (เฉพาะโหมดอัดประโยค) — ความสูงคงที่แบบกล่องสถานะ กล่องตรวจจับประโยค/ควบคุมกล้อง
   // ด้านล่างเป็น flex:1 จึงหดให้เอง คอลัมน์ขวาจึงยังจบตรงขอบล่างกล้อง
+  // Pi (__SB_OFFLINE__): กล่องตรวจจับประโยคตอนอัดประโยคสูงแค่พอดีหัวข้อ + ปุ่ม ที่เหลือยกให้กล่องประโยคล่าสุด (flex 1)
   const lastSentenceBox = isRecordingSentence && (
-    <div style={{ ...homeCardStyle, height: isTabletLandscape ? '54px' : isShortView ? '60px' : '84px', padding: isShortView ? '4px 12px' : '10px 14px', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: isShortView ? '3px' : '6px', flexShrink: 0 }}>
+    <div style={{ ...homeCardStyle, height: isTabletLandscape ? '54px' : isShortView ? '60px' : '84px', padding: isShortView ? '4px 12px' : '10px 14px', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: isShortView ? '3px' : '6px', flexShrink: 0, ...(__SB_OFFLINE__ ? { flex: '1 0 auto' } : {}) }}>
       <MessageSquareText style={{ ...homeWatermarkStyle, width: '70px', height: '70px', right: '-12px', top: '-12px' }} />
       <BoxHeader icon={History} title="ประโยคล่าสุด" size={isShortView ? 'sm' : 'md'} />
       <span
         key={lastSentence.join(' ')}
         className="sb-word-pop"
         title={lastSentence.join(' ')}
-        style={{ position: 'relative', alignSelf: 'center', maxWidth: '100%', fontSize: isShortView ? '13px' : '14px', fontWeight: 800, color: lastSentence.length > 0 ? '#0d47a1' : '#94a3b8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+        style={{ position: 'relative', alignSelf: 'center', maxWidth: '100%', fontSize: isShortView ? '13px' : '14px', fontWeight: 800, color: lastSentence.length > 0 ? (__SB_OFFLINE__ ? PI_RESULT_WORD_COLOR : '#0d47a1') : '#94a3b8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
       >
         {lastSentence.length > 0 ? lastSentence.join(' ') : 'ยังไม่มีประโยค'}
       </span>
@@ -825,7 +830,7 @@ export const StudentDashboard: React.FC = () => {
 
   // กล่องตรวจจับประโยค
   const sentenceBox = (
-    <div style={{ ...homeCardStyle, flex: isTabletLandscape ? '0 0 auto' : 1, minHeight: 'min-content', padding: isTabletLandscape ? '10px 14px' : isShortView ? '12px 14px' : '16px 14px', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: isTabletLandscape ? '6px' : isShortView ? '8px' : '12px' }}>
+    <div style={{ ...homeCardStyle, flex: __SB_OFFLINE__ && isRecordingSentence ? '0 0 auto' : isTabletLandscape ? '0 0 auto' : 1, minHeight: 'min-content', padding: isTabletLandscape ? '10px 14px' : isShortView ? '12px 14px' : '16px 14px', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: isTabletLandscape ? '6px' : isShortView ? '8px' : '12px' }}>
       <MessageSquareText style={{ ...homeWatermarkStyle, width: '96px', height: '96px', right: '-18px', top: '-16px' }} />
       <BoxHeader icon={MessageSquareText} title="ตรวจจับประโยค" size={isShortView ? 'sm' : 'md'} />
 
@@ -1174,6 +1179,8 @@ export const StudentDashboard: React.FC = () => {
               { key: 'dict' as const, label: 'คลังศัพท์', sub: `${TOTAL_WORDS} คำ · ${Object.keys(wordsData).length} หมวด`, Icon: BookOpen },
               { key: 'sentence' as const, label: 'ตัวอย่างประโยค', sub: `${TOTAL_SENTENCES} ประโยค`, Icon: MessageSquareText },
               { key: 'game' as const, label: 'โหมดฝึกฝน', sub: '3 ระดับ · จับเวลา', Icon: ClipboardCheck },
+              // มินิเกมเรียงประโยค 8bit มีเฉพาะ build ของ Pi (build อื่นถูกตัดทิ้งตอน build)
+              ...(__SB_OFFLINE__ ? [{ key: 'minigame' as const, label: 'มินิเกม', sub: 'เกมเรียงประโยค', Icon: Gamepad2 }] : []),
             ]).map(({ key, label, sub, Icon }) => {
               const isActive = activeTab === key;
               return (
@@ -1364,7 +1371,8 @@ export const StudentDashboard: React.FC = () => {
           )}
 
           {/* 4. หน้าทบทวนไวยากรณ์ (GamePage — เกมจริงจะแยกทำเป็นเมนูใหม่ภายหลัง) */}
-          {activeTab === 'game' && (
+          {/* 5. มินิเกมเรียงประโยค 8bit — เฉพาะ Pi (__SB_OFFLINE__) ไม่ใช้กล้อง; build อื่นเหลือแค่หน้า GamePage เหมือนเดิม */}
+          {__SB_OFFLINE__ && activeTab === 'minigame' && MiniGamePage ? <React.Suspense fallback={<span style={{ margin: 'auto', fontSize: '18px', fontWeight: 800, color: '#334155' }}>กำลังโหลดเกม...</span>}><MiniGamePage /></React.Suspense> : activeTab === 'game' && (
             <GamePage onCameraStatusChange={setIsCameraOn} />
           )}
 
