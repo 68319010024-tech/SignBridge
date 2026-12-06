@@ -32,7 +32,7 @@ import DetectionStatusBox, { resolveDetectionStatus, describeStatus } from '../c
 import CameraControlBox from '../components/webcam/CameraControlBox';
 import ResultPopup from '../components/game/ResultPopup';
 import { BoxHeader, homeCardStyle, homeWatermarkStyle, GHOST_HOVER_BG } from '../components/common/BoxHeader';
-import { BLUE_GRADIENT, GOLD, GOLD_GLOW } from '../components/common/theme';
+import { BLUE_GRADIENT, GOLD, GOLD_GLOW, PI_RESULT_WORD_COLOR } from '../components/common/theme';
 
 const WS_URL = resolveWsUrl();
 const FRAME_SEND_INTERVAL_MS = 100;
@@ -986,7 +986,7 @@ export const GamePage: React.FC<GamePageProps> = ({ onCameraStatusChange }) => {
           icon: Flag,
           label: 'โจทย์ (ภาษาไทย)',
           content: isTimerRunning ? (
-            <span key={currentQ.wordOnly} className="sb-word-pop" style={{ fontSize: '30px', fontWeight: 800, color: '#0d47a1', lineHeight: 1.2 }}>{currentQ.wordOnly}</span>
+            <span key={currentQ.wordOnly} className="sb-word-pop" style={{ fontSize: '30px', fontWeight: 800, color: __SB_OFFLINE__ ? PI_RESULT_WORD_COLOR : '#0d47a1', lineHeight: 1.2 }}>{currentQ.wordOnly}</span>
           ) : null
         },
         {
@@ -995,7 +995,7 @@ export const GamePage: React.FC<GamePageProps> = ({ onCameraStatusChange }) => {
           content: isTimerRunning ? (
             wordEvent ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                <span key={wordEvent.id} className="sb-word-pop" style={{ fontSize: '30px', fontWeight: 800, color: '#0d47a1', lineHeight: 1.2 }}>{wordEvent.word}</span>
+                <span key={wordEvent.id} className="sb-word-pop" style={{ fontSize: '30px', fontWeight: 800, color: __SB_OFFLINE__ ? PI_RESULT_WORD_COLOR : '#0d47a1', lineHeight: 1.2 }}>{wordEvent.word}</span>
                 {/* แถบความมั่นใจ (เหมือนหน้าหลัก) */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: '110px' }}>
                   <span style={{ fontSize: '12px', fontWeight: 800, color: '#16a34a' }}>ความมั่นใจ {wordEvent.confidence}%</span>
@@ -1160,7 +1160,8 @@ export const GamePage: React.FC<GamePageProps> = ({ onCameraStatusChange }) => {
             </svg>
             <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
               <span style={{ fontSize: isTabletPortrait ? '40px' : hideBoxHeaders ? '24px' : isTightColumn ? '18px' : compactColumn ? '20px' : '24px', fontWeight: 800, color: danger ? '#ef4444' : '#1e293b', lineHeight: 1 }}>{timeLeft}</span>
-              <span style={{ fontSize: isTabletPortrait ? '13px' : '9.5px', fontWeight: 600, color: '#64748b', marginTop: '2px' }}>วินาที</span>
+              {/* Pi: ไม่มีคำว่า "วินาที" ใต้ตัวเลข (ทุกระดับ) */}
+              {__SB_OFFLINE__ ? null : <span style={{ fontSize: isTabletPortrait ? '13px' : '9.5px', fontWeight: 600, color: '#64748b', marginTop: '2px' }}>วินาที</span>}
             </div>
           </div>
         );

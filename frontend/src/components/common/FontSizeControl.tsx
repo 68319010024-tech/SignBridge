@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { ALargeSmall } from 'lucide-react';
 
 // ปุ่มปรับขนาดตัวอักษร (เล็ก/กลาง/ใหญ่) บนแถบหัวเว็บ — เฉพาะ build ของ Raspberry Pi (__SB_OFFLINE__)
 // ตั้งค่าตัวแปร CSS --sb-fs ที่ <html> ซึ่งทุก fontSize ในเว็บคูณอยู่ (piFontScalePlugin ใน vite.config.ts)
@@ -43,6 +44,9 @@ const SEG_W = 46;
 const SEG_H = 30;
 const PAD = 3;
 const SWIPE_PX = 24;
+// ป้าย "ตัวอักษร" ด้านซ้าย บอกผู้ใช้ที่เห็นครั้งแรกว่าปุ่มนี้ไว้ทำอะไร — ขนาดคงที่ (ไม่ใช่ตัวเลข px ตรง ๆ
+// piFontScalePlugin จึงไม่แปลง) แคปซูลจึงกว้างเท่าเดิมทุกระดับ ไม่ดันปุ่มให้เลื่อนออกจากใต้นิ้ว
+const LABEL_FONT_SIZE = '12.5px';
 
 export const FontSizeControl: React.FC = () => {
   const [level, setLevel] = useState(readLevel);
@@ -75,13 +79,20 @@ export const FontSizeControl: React.FC = () => {
         if (swiped.current) change(level + (dx > 0 ? 1 : -1));
       }}
       onPointerCancel={() => { swipeStartX.current = null; }}
-      style={{ position: 'relative', display: 'flex', padding: `${PAD}px`, backgroundColor: '#8f0022', border: '1px solid rgba(255,255,255,0.28)', borderRadius: '9999px', marginRight: '10px', flexShrink: 0, touchAction: 'none' }}
+      style={{ position: 'relative', display: 'flex', alignItems: 'center', padding: `${PAD}px`, backgroundColor: '#8f0022', border: '1px solid rgba(255,255,255,0.28)', borderRadius: '9999px', marginRight: '10px', flexShrink: 0, touchAction: 'none' }}
     >
-      {/* แถบที่เลื่อน (ช่องที่เลือก) */}
+      <span aria-hidden="true" style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '0 8px 0 9px', color: '#ffffff', fontSize: LABEL_FONT_SIZE, fontWeight: 700, whiteSpace: 'nowrap' }}>
+        <ALargeSmall style={{ width: '18px', height: '18px', flexShrink: 0 }} />
+        ตัวอักษร
+      </span>
+      {/* เส้นคั่นแนวตั้ง แยกป้าย "ตัวอักษร" ออกจากช่องเลือกขนาด */}
+      <span aria-hidden="true" style={{ width: '1px', height: '18px', backgroundColor: 'rgba(255,255,255,0.6)', marginRight: '4px', flexShrink: 0 }} />
+      {/* ช่องเลือก 3 ช่อง + แถบที่เลื่อน (ช่องที่เลือก) */}
+      <div style={{ position: 'relative', display: 'flex' }}>
       <span
         aria-hidden="true"
         className="sb-fs-thumb"
-        style={{ position: 'absolute', top: `${PAD}px`, left: `${PAD}px`, width: `${SEG_W}px`, height: `${SEG_H}px`, borderRadius: '9999px', backgroundColor: '#ffffff', transform: `translateX(${level * SEG_W}px)`, transition: 'transform 0.2s ease' }}
+        style={{ position: 'absolute', top: 0, left: 0, width: `${SEG_W}px`, height: `${SEG_H}px`, borderRadius: '9999px', backgroundColor: '#ffffff', transform: `translateX(${level * SEG_W}px)`, transition: 'transform 0.2s ease' }}
       />
       {LEVELS.map((l, i) => {
         const active = i === level;
@@ -103,6 +114,7 @@ export const FontSizeControl: React.FC = () => {
           </button>
         );
       })}
+      </div>
     </div>
   );
 };
