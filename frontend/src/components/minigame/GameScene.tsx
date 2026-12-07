@@ -1,5 +1,6 @@
-// ฉากเกม 16bit: วาดทั้งฉากลง canvas ความละเอียดต่ำผืนเดียว (~255×154) แล้วขยายแบบพิกเซลคม
-// เบากว่าวาดเป็น DOM/SVG มาก เพราะแต่ละเฟรมแค่แปะภาพที่วาดเตรียมไว้แล้ว — ข้อความไทยทั้งหมดอยู่นอก canvas (อ่านชัด + ตัวอักษรปรับขนาดได้)
+// ฉากเกม 16bit: วาดฉากเป็นแผ่น canvas ความละเอียดต่ำครั้งเดียวต่อด่าน (ขยายแบบพิกเซลคม) แล้วตอนเดินแค่เลื่อนแผ่นด้วย transform
+// จึงลื่น 60 ภาพ/วินาทีแม้บน Pi — ระหว่างเดินวาดใหม่แค่ตัวละครตัวเล็กๆ ตอนเปลี่ยนท่า ไม่ได้วาดทั้งฉาก
+// ข้อความไทยทั้งหมดอยู่นอก canvas (อ่านชัด + ตัวอักษรปรับขนาดได้)
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { CHAR_H, CHAR_W, CX, FOOT, drawBall, drawChar, drawDog, isKid, type CharKey, type Pose } from './characters';
 import { FAR_W, GROUND_H, GROUND_W, PATH_TOP, SET_FLOOR, SET_H, SET_W, TILE_W, TUK_H, TUK_RIM, TUK_W, drawCloud, drawGround, drawHills, drawMountains, drawProp, drawSet, drawSun, drawTile, drawTuktuk, propWidth, type FloorKey, type SetKey, type TileKey } from './scenery';
@@ -90,7 +91,8 @@ export function geometry(W: number, H: number, route: Route) {
 export type Geo = ReturnType<typeof geometry>;
 
 type Item = { x: number; w: number; img: HTMLCanvasElement; onTrain?: boolean };
-type World = { items: Item[]; floors: { x0: number; x1: number; img: HTMLCanvasElement }[]; backdrop: HTMLCanvasElement };
+type Floor = { x0: number; x1: number; img: HTMLCanvasElement };
+type World = { items: Item[]; floors: Floor[]; left: number; right: number };
 
 const THEME_FLOOR: Record<Theme, FloorKey> = { houses: 'dirt', street: 'pave', market: 'pave', park: 'dirt', field: 'dirt', rail: 'dirt' };
 
@@ -144,7 +146,7 @@ function buildWorld(route: Route, geo: Geo, seed: number): World {
     return link === 'ward' ? 'tile' : link === 'platform' ? 'platform' : THEME_FLOOR[route.themes[s]];
   };
   // พื้นทางเดิน: รวมช่วงที่เป็นพื้นชนิดเดียวกันไว้เลย (พื้นในตู้รถไฟวาดทับทีหลัง เพราะเคลื่อนไปกับรถ)
-  const floors: World['floors'] = [];
+  const floors: Floor[] = [];
   let start = Math.floor(left);
   for (let x = start; x < right; x += 2) {
     if (x + 2 >= right || floorAt(x + 2) !== floorAt(start)) {
@@ -152,14 +154,11 @@ function buildWorld(route: Route, geo: Geo, seed: number): World {
       start = x + 2;
     }
   }
-  return { items, floors, backdrop: drawBackdrop(route, geo) };
+  return { items, floors, left: Math.floor(left), right };
 }
 
-// ท้องฟ้า + ดวงอาทิตย์ + เมฆ: วาดเป็นภาพนิ่งภาพเดียวต่อด่าน (ไม่ขยับ) แต่ละเฟรมแค่แปะทั้งแผ่น
-function drawBackdrop(route: Route, geo: Geo): HTMLCanvasElement {
-  const cv = document.createElement('canvas');
-  cv.width = geo.VW;
-  cv.height = geo.VH;
+// ท้องฟ้า + ดวงอาทิตย์ + เมฆ: วาดเป็นภาพนิ่งภาพเดียวต่อด่าน (ไม่ขยับ) วางไว้หลังสุด
+function drawBackdrop(cv: HTMLCanvasElement, route: Route, geo: Geo) {
   const ctx = cv.getContext('2d', SOFT)!;
   const horizon = geo.VH - GROUND_H;
   const bands = 14;
@@ -171,7 +170,6 @@ function drawBackdrop(route: Route, geo: Geo): HTMLCanvasElement {
   }
   ctx.drawImage(drawSun(route.sun).toCanvas(), Math.round(geo.VW * 0.42), 10);
   [[0.04, 22], [0.24, 40], [0.5, 30], [0.74, 12], [0.9, 38]].forEach(([fx, y], i) => ctx.drawImage(sprite(`cloud-${i % 2}`, () => drawCloud(i % 2)), Math.round(fx * geo.VW), y));
-  return cv;
 }
 
 // อีโมตเหนือหัวคน: หัวใจลอยตอนตอบถูก
@@ -184,155 +182,243 @@ const heart = () => {
 
 export type SceneState = { hero: CharKey; step: number; walking: boolean; happy: boolean; paused: boolean };
 
+const CHUNK = 256; // ความกว้างแผ่นฉาก
+const NPC_W = 116, NPC_H = 80, NPC_CX = 56, NPC_FOOT = 72; // แผ่นของคนที่เจอ (เผื่อหมา/บอล/หัวใจ)
+const HERO_W = 64, HERO_CX = 36;
+const mod = (v: number, n: number) => ((v % n) + n) % n;
+
+const footShade = (ctx: CanvasRenderingContext2D, cx: number, y: number, r: number) => {
+  ctx.fillStyle = 'rgba(42,26,78,0.28)';
+  ctx.fillRect(cx - r, y - 1, r * 2, 3);
+  ctx.fillRect(cx - r + 3, y - 2, r * 2 - 6, 5);
+};
+// ปูพื้น x0..x1 ลงแผ่นที่ขอบซ้ายอยู่ตำแหน่ง origin
+const layGround = (ctx: CanvasRenderingContext2D, f: Floor, origin: number, width: number, y: number) => {
+  const end = Math.min(f.x1, origin + width);
+  for (let x = Math.max(f.x0, origin); x < end; ) {
+    const src = mod(x, GROUND_W);
+    const w = Math.min(GROUND_W - src, end - x);
+    ctx.drawImage(f.img, src, 0, w, GROUND_H, x - origin, y, w, GROUND_H);
+    x += w;
+  }
+};
+
+type Stage = { place: (cam: number) => void; paint: (cam: number, t: number) => void };
+
+// สร้างแผ่นฉากทั้งหมดของด่านลงใน root แล้วคืนฟังก์ชันเลื่อนฉาก (place) กับเปลี่ยนท่าตัวละคร (paint)
+function buildStage(root: HTMLElement, route: Route, geo: Geo, seed: number, still: boolean, getState: () => SceneState): Stage {
+  const { P, VW, VH } = geo;
+  const world = buildWorld(route, geo, seed);
+  const horizon = VH - GROUND_H;
+  const base = VH - PATH_TOP + 1; // ฐานของอาคาร
+  const foot = VH - FEET;
+
+  // layer = แผ่นที่เลื่อนได้เอง (ยิ่งน้อยยิ่งลื่น) / canvas ข้างในอยู่กับที่ในแผ่นนั้น
+  const layer = (w: number, parent: HTMLElement = root) => {
+    const el = document.createElement('div');
+    Object.assign(el.style, { position: 'absolute', left: '0', top: '0', width: `${w * P}px`, height: `${VH * P}px`, willChange: 'transform' });
+    parent.appendChild(el);
+    return { el, w, x: NaN, y: 0, shown: true };
+  };
+  type Layer = ReturnType<typeof layer>;
+  const add = (parent: HTMLElement, w: number, h: number, left = 0, top = 0) => {
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    Object.assign(cv.style, { position: 'absolute', left: `${left * P}px`, top: `${top * P}px`, width: `${w * P}px`, height: `${h * P}px`, imageRendering: 'pixelated' });
+    parent.appendChild(cv);
+    return { cv, ctx: cv.getContext('2d', SOFT)!, key: '' };
+  };
+  type Plate = ReturnType<typeof add>;
+  // เลื่อนแผ่นไปที่ x (พิกเซลศิลป์ มีเศษได้ → ปัดเป็นพิกเซลจอ จึงลื่นกว่าขยับทีละพิกเซลศิลป์)
+  const move = (p: Layer, x: number, y = 0) => {
+    const show = x + p.w > -CHUNK && x < VW + CHUNK;
+    if (show !== p.shown) {
+      p.shown = show;
+      p.el.style.display = show ? '' : 'none';
+    }
+    const sx = Math.round(x * P), sy = y * P;
+    if (show && (sx !== p.x || sy !== p.y)) {
+      p.x = sx;
+      p.y = sy;
+      p.el.style.transform = `translate3d(${sx}px,${sy}px,0)`;
+    }
+  };
+
+  drawBackdrop(add(root, VW, VH).cv, route, geo);
+  const strip = (img: HTMLCanvasElement, y: number) => {
+    const w = (Math.ceil(VW / FAR_W) + 1) * FAR_W;
+    const l = layer(w);
+    const p = add(l.el, w, img.height, 0, y);
+    for (let x = 0; x < w; x += FAR_W) p.ctx.drawImage(img, x, 0);
+    return l;
+  };
+  const mountains = strip(sprite(`m-${route.hills}`, () => drawMountains(mix(route.hills, route.sky[1], 0.5))), horizon - 58);
+  const hills = strip(sprite(`h-${route.hills}`, () => drawHills(route.hills)), horizon - 40);
+
+  // แผ่นฉากหลักแผ่นเดียว: พื้น + อาคาร + ของประกอบ + คนที่ยืนอยู่กับที่
+  const ground = layer(Math.ceil(world.right - world.left));
+  for (let x = world.left; x < world.right; x += CHUNK) {
+    const p = add(ground.el, CHUNK, VH, x - world.left);
+    for (const fl of world.floors) if (fl.x1 > x && fl.x0 < x + CHUNK) layGround(p.ctx, fl, x, CHUNK, horizon);
+    for (const it of world.items) if (!it.onTrain && it.x + it.w > x && it.x < x + CHUNK) p.ctx.drawImage(it.img, it.x - x, base - it.img.height);
+  }
+
+  // ขบวนรถไฟ (เคลื่อนไปกับกล้องตอนวิ่ง) มีแม่ค้าอยู่ในแผ่นเดียวกัน
+  let train: { l: Layer; x: number } | null = null;
+  if (geo.train >= 0) {
+    const w = TRAIN_LEFT + TRAIN_RIGHT;
+    const x = geo.npcX(geo.train) - TRAIN_LEFT;
+    const l = layer(w);
+    const p = add(l.el, w, VH);
+    layGround(p.ctx, { x0: 0, x1: TRAIN_LEFT + SET_W / 2, img: groundSprite('wood') }, 0, w, horizon);
+    for (const it of world.items) if (it.onTrain) p.ctx.drawImage(it.img, it.x - x, base - it.img.height);
+    train = { l, x };
+  }
+
+  const tukH = TUK_H + 6;
+  const tukLayer = geo.tuk >= 0 ? layer(TUK_W) : null;
+  const tuk = tukLayer && add(tukLayer.el, TUK_W, tukH, 0, foot + 4 - tukH);
+  const driver = geo.tuk >= 0 ? layer(NPC_W) : null;
+  const npcs = route.encounters.map((_, i) => {
+    const top = foot - NPC_FOOT;
+    if (i === geo.tuk && driver) return add(driver.el, NPC_W, NPC_H, 0, top);
+    if (i === geo.train && train) return add(train.l.el, NPC_W, NPC_H, TRAIN_LEFT - NPC_CX, top);
+    return add(ground.el, NPC_W, NPC_H, geo.npcX(i) - NPC_CX - world.left, top);
+  });
+  const heroLayer = layer(HERO_W);
+  const hero = add(heroLayer.el, HERO_W, CHAR_H + 2, 0, foot - FOOT - 1);
+  const love = sprite('heart', heart);
+
+  // วาดท่าทางเตรียมไว้ก่อน จะได้ไม่สะดุดตอนเดิน
+  const heroKey = getState().hero;
+  for (let walk = 0; walk < 4; walk++) {
+    charSprite(heroKey, { walk });
+    if (geo.tuk >= 0) charSprite(route.encounters[geo.tuk].sprite, { walk });
+  }
+  for (const who of [heroKey, ...route.encounters.map((e) => e.sprite)]) {
+    charSprite(who, {});
+    charSprite(who, { breathe: true });
+  }
+
+  // สถานะทั้งหมดคำนวณจากตำแหน่งกล้อง
+  const at = (cam: number) => {
+    const trainX = geo.train < 0 ? 0 : Math.min(geo.trainRun, Math.max(0, cam - geo.stopCam(geo.train)));
+    return {
+      trainX,
+      onTrain: trainX > 0 && trainX < geo.trainRun,
+      onTuk: geo.tuk >= 0 && cam > geo.tukBoard && cam < geo.tukPark,
+      tukStarted: geo.tuk >= 0 && cam > geo.tukBoard,
+      toCar: geo.tuk < 0 ? 0 : Math.min(1, Math.max(0, (cam - geo.stopCam(geo.tuk)) / (geo.tukBoard - geo.stopCam(geo.tuk)))),
+    };
+  };
+
+  const place = (cam: number) => {
+    const a = at(cam);
+    move(mountains, -mod(cam * 0.12, FAR_W));
+    move(hills, -mod(cam * 0.3, FAR_W));
+    move(ground, world.left - cam);
+    if (train) move(train.l, train.x + a.trainX - cam);
+    if (tukLayer) {
+      const rattle = a.onTuk && getState().walking && !still ? Math.floor(cam / 12) % 2 : 0;
+      move(tukLayer, Math.min(Math.max(cam, geo.tukBoard), geo.tukPark) + geo.HX - cam - TUK_W / 2, -rattle);
+    }
+    if (driver) move(driver, a.tukStarted ? -9999 : geo.npcX(geo.tuk) + a.toCar * TUK_AT - cam - NPC_CX); // คนขับขึ้นรถแล้ว = ซ่อน
+    move(heroLayer, a.onTuk ? -9999 : geo.HX - HERO_CX);
+  };
+
+  // วาดใหม่เฉพาะตัวที่ท่าเปลี่ยน
+  const repaint = (p: Plate, key: string, draw: (ctx: CanvasRenderingContext2D) => void) => {
+    if (p.key === key) return;
+    p.key = key;
+    p.ctx.clearRect(0, 0, p.cv.width, p.cv.height);
+    draw(p.ctx);
+  };
+
+  const paint = (cam: number, t: number) => {
+    const s = getState();
+    const a = at(cam);
+    const beat = still ? 0 : Math.floor(t * 1.6);
+    const gait = mod(Math.floor(cam / 9), 4);
+
+    if (tuk) repaint(tuk, `${a.tukStarted}${a.onTuk}${s.hero}`, (ctx) => {
+      const cx = TUK_W / 2, bottom = tukH - 2;
+      footShade(ctx, cx, bottom - 2, 40);
+      const rider = (who: CharKey, x: number) => {
+        const rows = isKid(who) ? 38 : 30;
+        ctx.drawImage(charSprite(who, {}), 0, 0, CHAR_W, rows, x - CX, bottom - TUK_RIM - rows + 1, CHAR_W, rows);
+      };
+      if (a.tukStarted) rider(route.encounters[geo.tuk].sprite, cx + 14);
+      if (a.onTuk) rider(s.hero, cx - 18);
+      ctx.drawImage(sprite('tuktuk', drawTuktuk), 0, bottom - TUK_H);
+    });
+
+    route.encounters.forEach((e, i) => {
+      const toCar = i === geo.tuk && a.toCar > 0;
+      if (s.walking && !toCar && npcs[i].key.startsWith('b')) return; // ระหว่างเดินไม่ต้องวาดคนอื่นใหม่
+      const happy = s.happy && i === s.step;
+      const breathe = !still && (beat + i) % 2 === 1;
+      repaint(npcs[i], toCar ? `w${gait}` : happy ? `h${still ? 0 : t}` : `b${beat % 2}`, (ctx) => {
+        footShade(ctx, NPC_CX, NPC_FOOT, 11);
+        if (e.sprite === 'dogUncle') {
+          footShade(ctx, NPC_CX + 33, NPC_FOOT, 10);
+          ctx.drawImage(sprite(`dog-${beat % 2}`, () => drawDog(beat % 2)), NPC_CX + 18, NPC_FOOT - 18);
+        }
+        if (e.sprite === 'ballKid') ctx.drawImage(sprite('ball', drawBall), NPC_CX - 28, NPC_FOOT - 10 - (beat % 2) * 5);
+        if (toCar) {
+          ctx.drawImage(charSprite(e.sprite, { walk: gait }), NPC_CX - CX, NPC_FOOT - FOOT - 1); // เดินไปที่รถ: หันขวา
+          return;
+        }
+        ctx.save();
+        ctx.translate(NPC_CX + CX, NPC_FOOT - FOOT - 1 - (happy && !still ? Math.round(Math.abs(Math.sin(t * 5)) * 4) : 0));
+        ctx.scale(-1, 1); // หันซ้ายมาหาตัวเอก
+        ctx.drawImage(charSprite(e.sprite, { breathe }), 0, 0);
+        ctx.restore();
+        if (happy) for (const k of [0, 1, 2]) {
+          const rise = still ? 8 + k * 6 : (t * 14 + k * 11) % 32;
+          ctx.drawImage(love, NPC_CX + (k % 2 ? 14 : -24) + Math.round(Math.sin(t * 2 + k) * 2), Math.round(NPC_FOOT - 18 - rise));
+        }
+      });
+    });
+
+    const walking = s.walking && !a.onTrain;
+    repaint(hero, walking ? `${s.hero}w${gait}` : `${s.hero}b${beat % 2}`, (ctx) => {
+      footShade(ctx, HERO_CX, FOOT + 1, 10);
+      ctx.drawImage(charSprite(s.hero, walking ? { walk: gait } : { breathe: !still && beat % 2 === 0 }), HERO_CX - CX, 0);
+      if (walking) {
+        ctx.fillStyle = '#f3e6c8'; // ฝุ่นตอนเดิน
+        ctx.fillRect(HERO_CX - 13 - gait * 2, FOOT - 1 - gait, 2, 2);
+      }
+    });
+  };
+  return { place, paint };
+}
+
 export const GameScene: React.FC<{ route: Route; geo: Geo; seed: number; camRef: React.RefObject<number>; state: SceneState; still: boolean }> = ({ route, geo, seed, camRef, state, still }) => {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const worldRef = useRef<World | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<Stage | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
 
   useLayoutEffect(() => {
-    worldRef.current = buildWorld(route, geo, seed);
-    // วาดท่าทางของทุกคนเตรียมไว้ก่อน จะได้ไม่สะดุดตอนเดิน
-    const hero = stateRef.current.hero;
-    for (let walk = 0; walk < 4; walk++) {
-      charSprite(hero, { walk });
-      if (geo.tuk >= 0) charSprite(route.encounters[geo.tuk].sprite, { walk });
-    }
-    for (const who of [hero, ...route.encounters.map((e) => e.sprite)]) {
-      charSprite(who, {});
-      charSprite(who, { breathe: true });
-    }
-    if (geo.tuk >= 0) sprite('tuktuk', drawTuktuk);
-    groundSprite('wood');
-  }, [route, geo, seed]);
+    const root = ref.current;
+    if (!root) return;
+    root.replaceChildren();
+    const stage = buildStage(root, route, geo, seed, still, () => stateRef.current);
+    stageRef.current = stage;
+    stage.place(camRef.current ?? 0);
+    stage.paint(camRef.current ?? 0, 0);
+  }, [route, geo, seed, still, camRef]);
 
   useEffect(() => {
-    const ctx = ref.current?.getContext('2d', { ...SOFT, alpha: false });
-    if (!ctx) return;
-    const { VW, VH } = geo;
-    const base = VH - PATH_TOP + 1; // ฐานของอาคาร
-    const foot = VH - FEET;
-    const mountains = sprite(`m-${route.hills}`, () => drawMountains(mix(route.hills, route.sky[1], 0.5)));
-    const hills = sprite(`h-${route.hills}`, () => drawHills(route.hills));
-    const love = sprite('heart', heart);
-
-    const draw = (ms: number) => {
-      const world = worldRef.current;
-      if (!world) return;
-      const s = stateRef.current;
-      const t = still ? 0 : ms / 1000;
-      const cam = Math.round(camRef.current ?? 0);
-      const horizon = VH - GROUND_H;
-      // รถไฟ: วิ่งไปพร้อมกล้องจนถึงสถานีปลายทาง (ตัวเอกยืนในตู้)
-      const trainX = geo.train < 0 ? 0 : Math.min(geo.trainRun, Math.max(0, cam - geo.stopCam(geo.train)));
-      const onTrain = trainX > 0 && trainX < geo.trainRun;
-      const onTuk = geo.tuk >= 0 && cam > geo.tukBoard && cam < geo.tukPark;
-      const rattle = !still && s.walking && onTuk ? Math.floor(cam / 12) % 2 : 0;
-
-      ctx.drawImage(world.backdrop, 0, 0);
-      const strip = (img: HTMLCanvasElement, k: number, y: number) => {
-        let x = -(((Math.round(cam * k) % FAR_W) + FAR_W) % FAR_W);
-        for (; x < VW; x += FAR_W) ctx.drawImage(img, x, y);
-      };
-      strip(mountains, 0.12, horizon - 58);
-      strip(hills, 0.3, horizon - 40);
-
-      // พื้น
-      const ground = (x0: number, x1: number, img: HTMLCanvasElement, origin: number) => {
-        const end = Math.min(x1, cam + VW);
-        for (let x = Math.max(x0, cam); x < end; ) {
-          const src = (((x - origin) % GROUND_W) + GROUND_W) % GROUND_W;
-          const w = Math.min(GROUND_W - src, end - x);
-          ctx.drawImage(img, src, 0, w, GROUND_H, x - cam, horizon, w, GROUND_H);
-          x += w;
-        }
-      };
-      for (const f of world.floors) if (f.x1 > cam && f.x0 < cam + VW) ground(f.x0, f.x1, f.img, 0);
-      if (geo.train >= 0) {
-        const c = geo.npcX(geo.train) + trainX; // พื้นในตู้รถไฟเคลื่อนไปกับรถ
-        ground(c - TRAIN_LEFT, c + SET_W / 2, groundSprite('wood'), trainX);
-      }
-      // อาคาร/ของประกอบ
-      for (const it of world.items) {
-        const x = it.x + (it.onTrain ? trainX : 0) - cam;
-        if (x + it.w > 0 && x < VW) ctx.drawImage(it.img, x, base - it.img.height);
-      }
-
-      const footShade = (cx: number, y: number, r: number) => {
-        ctx.fillStyle = 'rgba(42,26,78,0.28)';
-        ctx.fillRect(cx - r, y - 1, r * 2, 3);
-        ctx.fillRect(cx - r + 3, y - 2, r * 2 - 6, 5);
-      };
-      const beat = Math.floor(t * 1.6);
-      // รถตุ๊กตุ๊ก: จอดรอ → ตัวเอกเดินไปขึ้น (คนขับเดินไปด้วย) → วิ่งไปจอดส่งหน้าโรงพยาบาล
-      const tukStarted = geo.tuk >= 0 && cam > geo.tukBoard;
-      if (geo.tuk >= 0) {
-        const cx = Math.min(Math.max(cam, geo.tukBoard), geo.tukPark) + geo.HX - cam;
-        if (cx > -TUK_W && cx < VW + TUK_W) {
-          const bottom = foot + 2 - (onTuk ? rattle : 0);
-          footShade(cx, foot, 40);
-          const rider = (who: CharKey, x: number) => {
-            const rows = isKid(who) ? 38 : 30;
-            ctx.drawImage(charSprite(who, {}), 0, 0, CHAR_W, rows, x - CX, bottom - TUK_RIM - rows + 1, CHAR_W, rows);
-          };
-          if (tukStarted) rider(route.encounters[geo.tuk].sprite, cx + 14);
-          if (onTuk) rider(s.hero, cx - 18);
-          ctx.drawImage(sprite('tuktuk', drawTuktuk), cx - TUK_W / 2, bottom - TUK_H);
-        }
-      }
-      // คนที่เจอ (หันซ้ายมาหาตัวเอก)
-      route.encounters.forEach((e, i) => {
-        if (i === geo.tuk && tukStarted) return; // คนขับอยู่บนรถแล้ว
-        const toCar = i === geo.tuk ? Math.max(0, (cam - geo.stopCam(i)) / (geo.tukBoard - geo.stopCam(i))) : 0;
-        const sx = geo.npcX(i) + Math.round(toCar * TUK_AT) + (i === geo.train ? trainX : 0) - cam;
-        if (sx < -60 || sx > VW + 60) return;
-        footShade(sx, foot, 11);
-        if (e.sprite === 'dogUncle') {
-          footShade(sx + 33, foot, 10);
-          ctx.drawImage(sprite(`dog-${beat % 2}`, () => drawDog(beat % 2)), sx + 18, foot - 18);
-        }
-        if (e.sprite === 'ballKid') ctx.drawImage(sprite('ball', drawBall), sx - 28, foot - 10 - (beat % 2) * 5);
-        const happy = s.happy && i === s.step;
-        const hop = happy ? Math.round(Math.abs(Math.sin(t * 5)) * 4) : 0;
-        const img = charSprite(e.sprite, toCar > 0 ? { walk: ((Math.floor(cam / 9) % 4) + 4) % 4 } : { breathe: !still && (beat + i) % 2 === 1 });
-        ctx.save();
-        if (toCar > 0) ctx.translate(sx - CX, foot - FOOT - 1); // เดินไปที่รถ: หันขวา
-        else {
-          ctx.translate(sx + CX, foot - FOOT - 1 - hop);
-          ctx.scale(-1, 1);
-        }
-        ctx.drawImage(img, 0, 0);
-        ctx.restore();
-        if (happy) for (const k of [0, 1, 2]) {
-          const rise = still ? 8 + k * 6 : (t * 14 + k * 11) % 32;
-          ctx.drawImage(love, sx + (k % 2 ? 14 : -24) + Math.round(Math.sin(t * 2 + k) * 2), Math.round(foot - 18 - rise));
-        }
-      });
-      if (onTuk) return; // ตัวเอกนั่งอยู่ในรถ
-      // ตัวเอก (หันขวา)
-      footShade(geo.HX, foot, 10);
-      const walking = s.walking && !onTrain;
-      const walk = walking ? ((Math.floor(cam / 9) % 4) + 4) % 4 : undefined;
-      ctx.drawImage(charSprite(s.hero, walk === undefined ? { breathe: !still && beat % 2 === 0 } : { walk }), geo.HX - CX, foot - FOOT - 1);
-      // ฝุ่นตอนเดิน
-      if (walking) {
-        ctx.fillStyle = '#f3e6c8';
-        const k = ((Math.floor(cam / 3) % 6) + 6) % 6;
-        ctx.fillRect(geo.HX - 12 - k, foot - 2 - Math.floor(k / 2), 2, 2);
-        ctx.fillRect(geo.HX - 8 - k, foot - 1, 1, 1);
-      }
-    };
-
     let raf = 0;
     let timer = 0;
-    let last = -100;
-    // โหมดเบาสำหรับ Pi: เดิน = ไม่เกิน ~30 ภาพ/วินาที, ดีใจ = 5 ภาพ/วินาที, ยืนคุย = ~1.6 ภาพ/วินาที (แค่หายใจ), เปิดหน้าต่าง = หยุดวาด
+    // เดิน = เลื่อนแผ่นทุกเฟรม, ดีใจ = 5 ภาพ/วินาที, ยืนคุย = ~1.6 ภาพ/วินาที (แค่หายใจ), เปิดหน้าต่าง = หยุด
     const loop = (ms: number) => {
+      const cam = camRef.current ?? 0;
       const { walking, happy, paused } = stateRef.current;
-      if (!walking || ms - last >= 28) {
-        draw(ms);
-        last = ms;
-      }
+      stageRef.current?.place(cam);
+      stageRef.current?.paint(cam, ms / 1000);
       if (walking) raf = requestAnimationFrame(loop);
       else if (!still && !paused) timer = window.setTimeout(() => { raf = requestAnimationFrame(loop); }, happy ? 200 : 620);
     };
@@ -343,5 +429,5 @@ export const GameScene: React.FC<{ route: Route; geo: Geo; seed: number; camRef:
     };
   }, [route, geo, seed, still, camRef, state.walking, state.happy, state.step, state.hero, state.paused]);
 
-  return <canvas ref={ref} width={geo.VW} height={geo.VH} aria-hidden="true" style={{ position: 'absolute', left: 0, bottom: 0, width: geo.VW * geo.P, height: geo.VH * geo.P, imageRendering: 'pixelated' }} />;
+  return <div ref={ref} aria-hidden="true" style={{ position: 'absolute', left: 0, bottom: 0, width: geo.VW * geo.P, height: geo.VH * geo.P, overflow: 'hidden', contain: 'strict' }} />;
 };
