@@ -80,12 +80,12 @@ const pixelPanel: React.CSSProperties = {
   borderRadius: '10px',
 };
 
-const PixelButton = React.forwardRef<HTMLButtonElement, { onClick: () => void; children: React.ReactNode; variant?: 'primary' | 'plain'; big?: boolean; disabled?: boolean; bob?: boolean }>(
-  ({ onClick, children, variant = 'primary', big, disabled, bob }, ref) => (
+const PixelButton = React.forwardRef<HTMLButtonElement, { onClick: () => void; children: React.ReactNode; variant?: 'primary' | 'plain'; big?: boolean; disabled?: boolean }>(
+  ({ onClick, children, variant = 'primary', big, disabled }, ref) => (
     <button
       ref={ref}
       type="button"
-      className={`sb-mg-btn${bob ? ' sb-mg-bob' : ''}`}
+      className="sb-mg-btn"
       onClick={onClick}
       disabled={disabled}
       style={{
@@ -109,6 +109,8 @@ const PixelButton = React.forwardRef<HTMLButtonElement, { onClick: () => void; c
     </button>
   )
 );
+
+const ghostAt = (x: number, y: number) => `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%) rotate(-3deg)`;
 
 const SrOnly: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>{children}</div>
@@ -141,14 +143,10 @@ const Bubble: React.FC<{ name?: string; text: string; kind?: 'say' | 'think'; ma
   </div>
 );
 
-// CSS ของเกม: ปุ่มยุบตอนกด, ปุ่มที่ต้องกดต่อขยับขึ้นลงช้าๆ ให้เด็กสังเกต (โหมดเบา .sb-lite ย่อแอนิเมชันทั้งเว็บเหลือ 1ms
-// แต่ปุ่มนี้เป็นชิ้นเล็ก selector ยาวกว่าจึงชนะ) — ปิดเมื่อผู้ใช้ตั้งลดการเคลื่อนไหว
+// CSS ของเกม: ปุ่มยุบตอนกด (ไม่มีแอนิเมชันวนค้าง เพราะทำให้ Pi ต้องวาดจอใหม่ตลอดเวลา)
 const GAME_CSS = `
 .sb-mg-btn:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 1px 0 ${INK} !important; }
 .sb-mg-card { touch-action: none; user-select: none; -webkit-user-select: none; }
-@keyframes sb-mg-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
-.sb-mg-bob, .sb-lite .sb-mg-bob { animation: sb-mg-bob 1.4s ease-in-out infinite !important; animation-duration: 1.4s !important; animation-iteration-count: infinite !important; }
-@media (prefers-reduced-motion: reduce) { .sb-mg-bob, .sb-lite .sb-mg-bob { animation: none !important; } }
 `;
 
 // ---------- ตัวเกม ----------
@@ -181,6 +179,7 @@ export const MiniGamePage: React.FC = () => {
   // หลังลากเสร็จ เบราว์เซอร์อาจส่ง click ตามมา (หรือไม่ส่งถ้าปุ่มถูกย้ายไปแล้ว) จึงกัน click แค่ช่วงสั้นๆ หลังปล่อยนิ้ว
   const suppressClickUntilRef = useRef(0);
   const [ghost, setGhost] = useState<{ card: Card; x: number; y: number } | null>(null);
+  const ghostRef = useRef<HTMLDivElement>(null);
 
   const timersRef = useRef<number[]>([]);
   const later = (fn: () => void, ms: number) => {
@@ -385,8 +384,13 @@ export const MiniGamePage: React.FC = () => {
   const onCardPointerMove = (e: React.PointerEvent) => {
     const d = dragRef.current;
     if (!d) return;
-    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) d.moved = true;
-    if (d.moved) setGhost({ card: d.card, x: e.clientX, y: e.clientY });
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) {
+      d.moved = true;
+      setGhost({ card: d.card, x: e.clientX, y: e.clientY });
+    } else if (d.moved && ghostRef.current) {
+      // เลื่อนการ์ดตามนิ้วโดยแก้ตำแหน่งตรงๆ ไม่ re-render ทั้งหน้า
+      ghostRef.current.style.transform = ghostAt(e.clientX, e.clientY);
+    }
   };
   const onCardPointerUp = (e: React.PointerEvent) => {
     const d = dragRef.current;
@@ -531,8 +535,8 @@ export const MiniGamePage: React.FC = () => {
       </div>
 
       {/* ฉาก 16bit เลื่อนได้ */}
-      <div ref={sceneRef} style={{ position: 'relative', flex: 1, minHeight: '380px', overflow: 'hidden', border: `4px solid ${INK}`, borderRadius: '10px' }}>
-        <GameScene route={route} geo={geo} seed={seed} camRef={camRef} still={prefersReducedMotion()} state={{ hero: heroSprite, step, walking: phase === 'walking', happy: phase === 'correct' && !popupOpen }} />
+      <div ref={sceneRef} style={{ position: 'relative', flex: 1, minHeight: '380px', overflow: 'hidden', border: `4px solid ${INK}` }}>
+        <GameScene route={route} geo={geo} seed={seed} camRef={camRef} still={prefersReducedMotion()} state={{ hero: heroSprite, step, walking: phase === 'walking', happy: phase === 'correct' && !popupOpen, paused: popupOpen || phase === 'arrived' }} />
 
         {/* ป้ายชื่อสถานที่ */}
         <div style={{ ...pixelPanel, position: 'absolute', left: 18, top: 18, padding: '6px 16px', fontSize: '18px', fontWeight: 800, zIndex: 3 }}>
@@ -553,9 +557,9 @@ export const MiniGamePage: React.FC = () => {
 
         {/* ปุ่มในฉาก */}
         <div style={{ position: 'absolute', right: 18, top: 16, zIndex: 4 }}>
-          {phase === 'intro' && <PixelButton ref={actionRef} big bob onClick={() => walkTo(0)}>เริ่มเดิน ▶</PixelButton>}
-          {(phase === 'talk' || phase === 'checking') && !popupOpen && <PixelButton ref={actionRef} big bob onClick={() => setPopupOpen(true)}>✏️ เรียงประโยค{verb}</PixelButton>}
-          {phase === 'correct' && !popupOpen && <PixelButton ref={actionRef} big bob onClick={() => walkTo(step + 1)}>{goLabel}</PixelButton>}
+          {phase === 'intro' && <PixelButton ref={actionRef} big onClick={() => walkTo(0)}>เริ่มเดิน ▶</PixelButton>}
+          {(phase === 'talk' || phase === 'checking') && !popupOpen && <PixelButton ref={actionRef} big onClick={() => setPopupOpen(true)}>✏️ เรียงประโยค{verb}</PixelButton>}
+          {phase === 'correct' && !popupOpen && <PixelButton ref={actionRef} big onClick={() => walkTo(step + 1)}>{goLabel}</PixelButton>}
         </div>
       </div>
 
@@ -674,8 +678,9 @@ export const MiniGamePage: React.FC = () => {
       {/* การ์ดที่กำลังลาก (ตามนิ้ว) */}
       {ghost && (
         <div
+          ref={ghostRef}
           aria-hidden="true"
-          style={{ position: 'fixed', left: ghost.x, top: ghost.y, transform: 'translate(-50%, -50%) rotate(-3deg)', pointerEvents: 'none', zIndex: 1000, minWidth: '96px', padding: '12px 16px', backgroundColor: YELLOW, border: `3px solid ${INK}`, borderRadius: '10px', boxShadow: '0 8px 0 rgba(20,16,48,0.4)', fontSize: '22px', fontWeight: 800, color: INK, textAlign: 'center' }}
+          style={{ position: 'fixed', left: 0, top: 0, willChange: 'transform', transform: ghostAt(ghost.x, ghost.y), pointerEvents: 'none', zIndex: 1000, minWidth: '96px', padding: '12px 16px', backgroundColor: YELLOW, border: `3px solid ${INK}`, borderRadius: '10px', boxShadow: '0 8px 0 rgba(20,16,48,0.4)', fontSize: '22px', fontWeight: 800, color: INK, textAlign: 'center' }}
         >
           {ghost.card.text}
         </div>

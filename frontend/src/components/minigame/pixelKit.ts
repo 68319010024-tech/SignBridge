@@ -19,6 +19,9 @@ export const seeded = (seed: number) => () => {
 
 export const INK_LINE = '#2a1a2e';
 
+// วาดด้วย CPU ตรงๆ: ภาพเล็กมาก (~250×150) เร็วกว่าส่งให้ GPU ของ Pi ทีละชิ้น
+export const SOFT: CanvasRenderingContext2DSettings = { willReadFrequently: true };
+
 export class Pix {
   w: number;
   h: number;
@@ -99,7 +102,7 @@ export class Pix {
     const cv = document.createElement('canvas');
     cv.width = this.w;
     cv.height = this.h;
-    const ctx = cv.getContext('2d')!;
+    const ctx = cv.getContext('2d', SOFT)!;
     const img = ctx.createImageData(this.w, this.h);
     const memo = new Map<string, number[]>();
     this.d.forEach((c, i) => {
